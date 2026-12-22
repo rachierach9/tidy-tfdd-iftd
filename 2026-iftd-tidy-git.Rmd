@@ -1,0 +1,2011 @@
+---
+title: "2026 Tidy Documentation of the International Freshwater Treaties Database (IFTD)"
+subtitle: "Standardizing the Transboundary Freshwater Dispute Database's IFTD"
+author: "Rachel Urban"
+date: "`r format(Sys.Date())`"
+output:
+  html_document:
+    df_print: paged
+    toc: true
+    toc_float: true
+    toc_depth: 6
+    code_folding: show
+    theme: default
+    highlight: tango
+toccolor: blue
+urlcolor: blue
+linkcolor: blue
+---
+
+# Document Scope
+
+This document includes the code used to extract a tidy CSV or RDS file of the Transboundary Freshwater Dispute Database's (TFDD) International Freshwater Treaties Database (IFTD) (2022). Sharing this document was inspired by the work for my dissertation (forthcoming, expected May 2027) to streamline data management, and improve readability and entry concision between and within columns, especially for using this data in R or Python for quantitative modeling. I recommend only using this document in RStudio/IDE platforms, but it will knit to HTML (which may be how you're viewing it now).[^1]
+
+[^1]: To knit to a PDF, simply change the yaml output to "pdf" and/or select as such in the drop-down before knitting.
+
+[*PLEASE NOTE*]{.underline}*, that not all original CSV columns were tidied, nor were the selected columns (see [Chunk 2](#read-in%20and%20select%20treaty%20IVs)) to the same extent.* I prioritized columns (i.e., variables) commonly cited, referenced, or used in the international institutions and surface water-specific literature. Thus, I do not include any columns referring to groundwater (e.g., aquifers); extra text or note columns (e.g., specific to the coders, especially those that specify removal); or duplicate columns that appear both at the front and back ends of the original CSV.
+
+I do include columns that may generally fall into these 'grouped' descriptive categories (each linked to the TOC/Rmd Outline):
+
+- spatio-temporal information about agreements (see [Basin Columns](#basin-columns) header in TOC/Rmd Outline);
+  - EX: standardize spelling and delimiters in text entries (e.g., basin or country names) and create ISO dates.
+- any columns that relate to the document itself ([Document Columns](#tidy-document-columns));
+  - EX: document name, signatories, signing location (city), document scope.
+- agreement characteristics ([Agreement Characteristics](#agreement-characteristics)) that represent descriptive characteristics referenced in agreements.
+  - EX: issue scope (e.g., navigation, hydropower, gender), if it is multilateral (binary).
+- and agreement features, or mechanisms, that describe how or in what ways an institution governs ([Agreement Features](#agreement-features));
+  - EX: some columns indicate presence of features (i.e., 'yes or no'), including information-sharing, conflict management and associated bindingness, and so on; other columns describe what agreements may include about allocation and be multi-entry.
+
+## Download IFTD Data
+
+I started working in the original file download in October 2023 (as indicated in the source code). One of the tasks I completed was creating two columns: one for ISO date conversions, and another for the text date to track the changes in the Excel formatting. This caused many errors, especially in the 1900s. The bulk of the date section are associated corrections.
+
+To download the TFDD's IFTD, visit the following [link](https://transboundarywaters.ceoas.oregonstate.edu/international-freshwater-treaties-database) and select the third bullet in the list ("Downloadable Excel Version of Treaties Database").
+
+*Ensure to cite OSU's work properly.*
+
+## Cite This Document
+
+To cite this coding document, please use:
+
+Urban, R. (2026). *Tidy Documentation of the International Freshwater Treaties Database (IFTD): Standardizing the Transboundary Freshwater Dispute Database's IFTD. Version 1.* [Source code and documentation.] GitHub. [link]
+
+## [Tidying Priorities]{.underline}:
+
+Tidying actions taken include standardizing spellings; parsing dates; standardizing entries (e.g., true NAs from variations in entries and blanks); correcting entry errors (e.g., from excel rules or mistransposed entries between related columns), creating true numerical binaries and setting factors with their levels; and standardizing multi-entry column delimiters. Actions with their own subsections may flow in and between the descriptive categories, though I tried to keep them in the order as described.
+
+Additional tidying must be completed at your own peril; however, you do have this code to help you get started!
+
+### [AI Disclosure]{.underline}:
+
+In addition, Posit Assistant [Claude Sonnet 5, Thinking effort: Medium (default)] was used in some cases to troubleshoot extraneous errors from the imported CSV, multi-entry variable recode strategies, and write functions. These instances are noted in the sections where applicable.
+
+If you have any questions, or if you find an error, please {[email](mailto:rachelurban@huskers.unl.edu){.email}} me!
+
+# Setup {#setup}
+
+<a id="setup wd and packages"></a>
+
+```{r setup wd and packages, include = FALSE}
+
+#install.packages("haven")
+
+library(tidyverse)
+library(ggplot2)
+library(haven)
+
+#install.packages("janitor")
+library(janitor)
+
+#install.packages("here")
+library(here)
+
+```
+
+## Tidying Columns {#tidying-columns}
+
+Select columns of interest after reading in IFTD (original CSV download) and streamline all column naming conventions so they are in snake_case using the janitor package (installed and loaded in the [Setup](#setup)).
+
+<a id="read-in and select treaty IVs"></a>
+
+```{r read-in and select treaty IVs}
+#SEVERAL WAYS TO VIEW COLUMNS
+#Read-in downloaded IFTD csv TO SEE ALL COLUMNS
+original_iftd_ivs <- read_csv(here("tidy-iftd-data", "xMasterTreatiesDB_20231014_original.csv"))
+                       #mutate(across(where(is.character), str_to_lower)))
+#SEE ALL COLUMNS
+View(original_iftd_ivs)
+
+
+#view the first row (column names)
+#readLines("Diss Working Data/MasterTreatiesDB_20231014_original.csv", n = 1) |>
+  #str_split(",") 
+
+
+#Keep ONLY the following specified columns:
+keep_og_cols <- c("Entry ID", "Unified Primary 2016 Treaty ID",
+                  "BCCODE", "BCODE", "Basin Name", "CCODE", "Country_Name", 
+                  "DocumentName", "DateSigned_ISO", "DateSigned_ISO_text", 
+                  "Signatories", "Governance Level", "Binding Nature",  
+                  "Doc Lineage", "Region_Continent", "LocationSigned",
+                  "PRIMARY_COUNTRY_SUBREGION", "Treaty Basin(s)", 
+                  "TFDD Basin(s)", "NumberParties", "MinorAgreement",
+                  "Reference to Precedence", "Agreement Purpose", 
+                  "GeoScope", "Issue Area", "RBO", "RBO Article", "RBO Name", 
+                  "Infrastructure", "SWQuantity_Allocation", "SWAlloc_Article", 
+                  "Hydropower", "Hydro_Article", "Irrigation", 
+                  "Irrigation_Article", "Wetlands", "Wetlands Article",
+                  "Environment", "Enviro_Article", "WaterQuality_Obj", 
+                  "WaterQuality_Meas", "Pollution_Def", "Regulatory_Threshold",
+                  "WaterQualityDef_Text", "WaterQuality_Article", 
+                  "Equity_Sustainability", "Equity_Article",  
+                  "Equity_Sustainability_Text", "LocalNeeds", 
+                  "LocalNeeds_Article", "Construct_Right", "Construct_Article",
+                  "Construct_Ban", "ConstructBan_Article", "PriorNotification",
+                  "PriorNotif_Article", "Navigation", "Nav_Article", "Fishing", 
+                  "Fish_Article", "BorderIssues", "Border_Article",
+                  "TerritorialIssues", "Territorial_Article", 
+                  "NonWater Linkage", "NonWater_Article", "NonWater_Embed", 
+                  "Uncertainty Explicit", "UncertExplicit_Article", "VarMgmt", 
+                  "VarMgmt_Article", "NeedsVariability", "NeedsVar_Article", 
+                  "AltScenarios", "AltScen_Article", "PredictionModel", 
+                  "PredictionModel_Article", "GlobalInstru", 
+                  "Global Instru_Article",
+                  "IWL", "IWL_Article", "TechCoop", "TechCoop_Article",
+                  "InfoExchange", "InfoExchange_Article",
+                  "IWRM", "IWRM_Article", "Monitoring", "Monitoring_Article", 
+                  "Enviro_Monitoring", "EnviroMonitoring_Article", 
+                  "Conflict Resolution Mechanism", "Ext_Actor_CRM",
+                  "Binding_explicit", "ConflictRes_Article", "ConflictRes_Sum", 
+                  "AgreeFinance", "AgreeFinance_Article", "StakeholderParticip",
+                  "Stakeholder_Article", "Gender", "Gender_Article", 
+                  "Consultations", "Consulations_Article", "Compensation", 
+                  "Compensation_Article", "National_Prog_Law", 
+                  "NationalLaws_Article", "NonSig_Riparians", 
+                  "NonSigInterests_article", "People_Interests", 
+                  "PeoplesInterests_Article", "TreatyLaw", "TreatyLaw_Article", 
+                  "Enforcement", "EnforceMech")
+
+#re-read WITH the keep cols list and make column naming conventions consistent
+original_iftd_ivs <- read_csv(here("tidy-iftd-data", 
+                                   "xMasterTreatiesDB_20231014_original.csv"),
+                              col_select = all_of(keep_og_cols)) |> 
+  janitor::clean_names()                              #make all cols snake_case
+
+#create object to verify no columns were lost
+clean_og_cols <- janitor::make_clean_names(keep_og_cols)     
+
+#verification re: above argument. Should have (0) character differences. 
+setdiff(clean_og_cols, names(original_iftd_ivs))                  
+
+```
+
+<a id="readlines from IFTD treaty csv"></a>
+
+```{r readlines from IFTD treaty csv, results='hide'}
+#readLines("Diss Working Data/MasterTreatiesDB_20231014_original.csv", n = 1) |> 
+ # str_split(",")
+```
+
+## Naming Conventions
+
+<a id="organize iftd_clean df"></a>
+
+```{r organize iftd_clean df}
+
+iftd_clean <- original_iftd_ivs |> 
+  mutate(date_signed_raw = date_signed_iso,
+         date_signed_iso = as_date(parse_date_time(date_signed_iso, 
+                                                   orders = c("ymd", "mdy",
+                                                              "dmy", "Y"))),
+         date_signed_iso = if_else(year(date_signed_iso) > 2023,  #LATEST year is 2023
+                                   date_signed_iso - years(100),  #adjust years to 19th century
+                                   date_signed_iso),
+         agreement_year = year(date_signed_iso),          #create agreement-yr
+         agreement_month = month(date_signed_iso)) |> #create agreement-mon 
+  rename(doc_primary_id = unified_primary_2016_treaty_id, #rename FOR CONCISION
+         subregion = primary_country_subregion,        #rename subregion
+         treaty_basins = treaty_basin_s,              #rename treaty basins
+         tfdd_basins = tfdd_basin_s,                  #rename tfdd basins
+         doc_name = document_name,                    #rename doc name
+         doc_signatories = signatories,               #rename doc signatories, for grouping of document-related description columns
+         doc_multilateral = number_parties,               #rename multilateral, for grouping of document-related description columns (*will make binary 0-1, 0 = bilateral)
+         doc_govlevel = governance_level,             #rename governance level
+         doc_binding = binding_nature,                #rename binding nature
+         doc_purpose = agreement_purpose,             #rename doc purpose, for grouping of document-related description columns
+         doc_issue_area = issue_area,                 #rename doc issue, for grouping of document-related description columns
+         doc_location_signed = location_signed,
+         doc_geo_scope = geo_scope,
+         doc_minor_agreement = minor_agreement,
+         doc_precedence = reference_to_precedence,
+         environment_article = enviro_article,
+         water_quality_objectives = water_quality_obj,
+         water_quality_measures = water_quality_meas,
+         water_quality_pollution_defined = pollution_def,
+         water_quality_pollution_regulation = regulatory_threshold,
+         water_quality_pollution_defined_text = water_quality_def_text,
+         equity_sustainability_article = equity_article,
+         infrastructure_construction_right = construct_right,
+         infrastructure_construction_right_article = construct_article,
+         infrastructure_construction_ban = construct_ban,
+         infrastructure_construction_ban_article = construct_ban_article,
+         infrastructure_prior_notification = prior_notification,
+         infrastructure_prior_notification_article = prior_notif_article,
+         hydropower_article = hydro_article,         #rename sp out hydropower article)
+         navigation_article = nav_article,           #rename sp out nagivation
+         fishing_article = fish_article,             #rename sp out fishing
+         border_issues_article = border_article,     #rename sp out border_issues article
+         territorial_issues_article = territorial_article, #rename sp out territorial issues 
+         env_monitoring = enviro_monitoring,         #rename abbr environmental from "enviro"
+         env_monitoring_article = enviro_monitoring_article,
+         info = info_exchange,                        #rename abbr information
+         info_article = info_exchange_article,        #rename abbr info article
+         conres_mechanism = conflict_resolution_mechanism, #rename abbr con_res
+         conres_binding = binding_explicit,          #rename as part of conflict resolution being explicitly binding
+         conres_article = conflict_res_article,      #rename abbr con_res article
+         conres_summary = conflict_res_sum,          #rename abbr con_res summary
+         conres_external_actor = ext_actor_crm, 
+         enforcement_mechanism = enforce_mech,       #rename sp out enforcement mechanism, The HOW, create binary later 
+         finance = agree_finance,                       #rename finance-sharing
+         finance_article = agree_finance_article,       #rename finance-sharing article
+         allocation = sw_quantity_allocation,        #rename abbr allocation, only looking at surface water and have filtered as such
+         allocation_article = sw_alloc_article,      #rename abbr allocation article
+         needs_var = needs_variability,              #rename abbr  needs variability
+         uncertainty_explicit_article = uncert_explicit_article, #rename uncertainty
+         uncertainty_alt_scenarios = alt_scenarios,
+         uncertainty_alt_scenarios_article = alt_scen_article,
+         uncertainty_prediction_model = prediction_model,
+         uncertainty_prediction_model_article = prediction_model_article,
+         global_instruments = global_instru,
+         global_instruments_article = global_instru_article,
+         technical_cooperation = tech_coop,
+         technical_cooperation_article = tech_coop_article,
+         stakeholder_involvement = stakeholder_particip,
+         stakeholder_involvement_article = stakeholder_article,
+         consultations_article = consulations_article,
+         national_laws = national_prog_law, 
+         non_sig_riparians_article = non_sig_interests_article,
+         local_peoples_interests = people_interests, 
+         local_peoples_interests_article = peoples_interests_article) |>  
+  filter(bcode != "GRND") |>                                  #drop groundwater, keep UKNN because a country/full observation may be associated with it yet. 
+  filter(basin_name != "Groundwater") |> 
+  mutate(across(c(basin_name, country_name, treaty_basins, tfdd_basins),
+                ~ if_else(str_to_lower(.x) %in% c("n.a.", "n/a", "unknown"),
+                          NA_character_, .x)),                     #set NAs
+         treaty_basins = if_else(str_to_lower(treaty_basins) %in%  #spelling
+                                   c("frontier or shared", 
+                                     "frontier or shared waters"),
+                                     "Frontier or shared waters", 
+                                     treaty_basins),
+         ccode = if_else(ccode %in% c("UKN", "UNK"), 
+                         NA_character_, ccode)          #true NA
+  )  
+
+iftd_clean <- iftd_clean |> 
+  mutate(doc_name_abbr = str_trunc(doc_name,          #create abbreviated names
+                                   width = 30))
+
+
+#check for groundwater
+
+#filter(iftd_clean, grepl("grnd", bcode, ignore.case = TRUE))
+#filter(iftd_clean, grepl("Groundwater", basin_name, ignore.case = TRUE))
+#filter(iftd_clean, grepl("Groundwater", treaty_basins, ignore.case = TRUE))
+
+#unique(iftd_clean$bcode)                             #check for groundwater
+#unique(iftd_clean$basin_name)                        #check for groundwater
+#unique(iftd_clean$treaty_basins)                     #check for groundwater
+
+#sum(is.na(iftd_clean$bcode))
+
+```
+
+Note that upon checking for "groundwater," two observations remained in the Jordan Basin. These two, though reference the aquifer (i.e., "groundwater"), they are still part of a major surface water agreement. Thus, they are included for descriptive purposes.
+
+<a id="check 19## years"></a>
+
+```{r check 19## years}
+#check years to make sure nothing goes beyond the latest entry year (2023)
+iftd_clean |> 
+  filter(agreement_year > 2023) |> 
+  count(doc_name, agreement_year, date_signed_iso,
+        sort = TRUE) 
+```
+
+# Dates
+
+## Audit Dates {#audit-dates}
+
+Initially, many observations didn't parse because the dates that are missing are those between 1900-2000. I adjusted the years by a century to account for the those dates (see [Chunk 4](#organize%20iftd_clean%20df) and search for annotation) and checked to make sure there were no rows that would be 'later than' the last entry year (2023) (see [Chunk 5](#check%2019##%20years)). However, even after this correction 74 observations failed to parse. I investigated, modified, and accounted for true NAs in Chunks [6](#audit%20dates%20is.na%20I) and [7](#audit%20dates%20is.na%20II).
+
+\*True = "rows/observations that are NA"
+
+NOTE: Please audit rows for any additional errors. This document may be updated as errors are found.
+
+<a id="audit dates is.na I"></a>
+
+```{r audit dates is.na I}
+iftd_clean |> count(is.na(date_signed_iso))
+```
+
+<a id="audit dates is.na II"></a>
+
+```{r audit dates is.na II}
+#which rows didn't parse?
+
+iftd_clean |> 
+  filter(is.na(date_signed_iso) == TRUE) |> 
+  select(doc_name, date_signed_raw, date_signed_iso, date_signed_iso_text, agreement_year,
+         agreement_month) 
+
+#unique(iftd_clean$agreement_year)
+```
+
+<a id="audit dates count is.na by doc III"></a>
+
+```{r audit dates count is.na by doc III}
+#count NAs (n) by doc_name
+
+iftd_clean |> 
+  filter(is.na(agreement_year)) |> 
+  count(doc_name, agreement_year, date_signed_raw, date_signed_iso, date_signed_iso_text,
+        sort = TRUE) 
+```
+
+## Coerce Dates {#coerce-dates}
+
+One example of an observation with a known year and month but no day ("2006-10-00"). Since the day is unrecoverable, `date_signed_iso` is left as `NA`, but `agreement_year` and `agreement_month` can still be coerced from the raw string.
+
+NOTE: Posit Assistant was used to debug str_detect() arguments.
+
+<a id="coerce dates: error fix - year & month known"></a>
+
+```{r coerce dates: error fix - year & month known}
+
+#year-only observations (e.g., "1992-00-00" and "2006-00-00") and year-month (no day, "00") observations were coerced to provide the year and month number where possible.  The rest are "unknown," "unsigned draft[s]," or true "N.A." according to the date_signed_iso_text column. 
+
+iftd_clean <- iftd_clean |> 
+  mutate(agreement_year = if_else(is.na(agreement_year) & str_detect(date_signed_raw, "^\\d{4}-\\d{2}-00$"),
+                                  as.numeric(str_sub(date_signed_raw, 1, 4)),
+                                  agreement_year),
+         agreement_month = if_else(is.na(agreement_month) & str_detect(date_signed_raw, "^\\d{4}-\\d{2}-00$"),
+                                   as.numeric(str_sub(date_signed_raw, 6, 7)),
+                                   agreement_month))
+
+```
+
+The "Organizational Structure for the Permanent Okavango River Basin Water Commission..." had several observations that show a text date entry of "2006-00-00".
+
+The "Constitution of the Joint Authority for the Study and Development of the Nubian Sandstone Aquifer Waters" is a series of two observations that have a date "1992-00-00".
+
+<a id="check NA dates & years"></a>
+
+```{r check NA dates & years}
+#check years & NAs
+iftd_clean |> 
+  filter(is.na(date_signed_iso)) |> 
+  select(doc_name, date_signed_raw, date_signed_iso, agreement_year)
+
+
+iftd_clean |> 
+  filter(is.na(agreement_year)) |> 
+  count(doc_name, agreement_year, date_signed_raw, date_signed_iso, date_signed_iso_text,
+        sort = TRUE) 
+```
+
+# Basin Columns {#basin-columns}
+
+## Audit Basin Columns {#audit-basin-columns}
+
+<a id="audit basin columns"></a>
+
+```{r audit basin columns}
+basin_columns <- c("bccode", "bcode", "ccode", "basin_name", "country_name",
+                   "region_continent", "subregion", "treaty_basins", 
+                   "tfdd_basins")
+
+#verify names match actual columns (should be empty (0))
+setdiff(basin_columns, names(iftd_clean))
+```
+
+### Basin Name (Audit) {#basin-name-audit}
+
+<a id="audit basin names - basin cols"></a>
+
+```{r audit basin names - basin cols}
+#unique(iftd_clean$basin_name)
+```
+
+### Country Name (Audit) {#audit-country-name}
+
+<a id="audit country names - basin cols"></a>
+
+```{r audit country names - basin cols}
+#unique(iftd_clean$country_name)
+```
+
+## Correct basin naming conventions {#correct-naming-conventions}
+
+[Chunk 14](#basin%20column%20values%20-%20correct%20spelling) below includes the usage of the new `replace_values()` arguments. As auditing occurred, additional mutations were added to the chunk.
+
+<a id="basin column values - correct spelling"></a>
+
+```{r basin column values - correct spelling}
+
+#noticed spelling variations; standardize.
+iftd_clean <- iftd_clean |> 
+  mutate(basin_name = replace_values(basin_name,                    #basin_name
+                                 c("NILE", "Nile", "nile") 
+                                 ~ "Nile",
+                                 "Glana" ~ "Galana"),        #same basin (bcode GLNA) as "Galana"; dropped letter
+         country_name = replace_values(country_name,               #country_name
+                                   c("Congo", "Congo, Republic of the (Brazzaville)", 
+                                     "Republic of Congo", 
+                                     "Republic of the Congo") 
+                                   ~ "Congo",
+                                   c("Democratic Republic of Congo",
+                                     "Democratic Republic of the Congo",
+                                     "Congo, Democratic Republic of (Kinshasa)")
+                                   ~ "DRC",
+                                   "Cote D'Ivoire" ~ "Cote d'Ivoire",
+                                   "Equatorial Guniea" ~ "Equatorial Guinea",
+                                   "Gambia, The" ~ "Gambia",
+                                   "Republic of Guinea" ~ "Guinea",
+                                   "Republic of Guinea-Bissau"
+                                   ~ "Guinea-Bissau",
+                                   "Nigera" ~ "Nigeria",
+                                   "Sierre Leone" ~ "Sierra Leone",
+                                   c("Tanzania, United Republic of", 
+                                     "United Republic of Tanzania") ~ 
+                                     "Tanzania",
+                                   "Iran (Islamic Republic Of)" ~ 
+                                     "Iran (Islamic Republic of)",    #casing
+                                   "Viet nam" ~ "Viet Nam"),            #casing
+         bccode = replace_values(bccode,
+                                 "GANG-NPL" ~ "GANG_NPL")) |> #delimiter, matches rest of column
+
+
+  #standardize subregion spelling/casing AND delimiters to the "-ern" adjective form, WITHOUT collapsing compound (multi-region) entries -- e.g. "Eastern Africa, Middle Africa" keeps both parts. Matched explicitly (not via str_detect regex) so "Middle East" isn't mistakenly relabeled "Middle Eastern".
+
+  mutate(subregion = replace_values(subregion,      #subregion case & spelling
+                                "East Africa" ~ "Eastern Africa",
+                                "North Africa" ~ "Northern Africa",
+                                "North Africa/Middle East" ~ "Northern Africa, Middle East",                                         #standardize delimiters
+                                "North and Central Africa" ~ "Northern Africa, Central Africa",
+                                "North and East Africa" ~ "Northern Africa, Eastern Africa",
+                                "Southenr Africa" ~ "Southern Africa",     #typo
+                                "Sub-saharan Africa" ~ "Sub-Saharan Africa",    #casing
+                                "West Africa" ~ "Western Africa",
+                                "Middle Africa, Western Africa" ~ "Central Africa, Western Africa",
+                                "Western europe" ~ "Western Europe",
+                                "N.A." ~ NA_character_)) |>                #casing
+  mutate(treaty_basins = str_trim(treaty_basins)) |>                  #leading/trailing spaces (e.g. " Mahakali/Sharda river")
+  mutate(treaty_basins = replace_values(treaty_basins,          #treaty_basins
+                                    "Zambesi" ~ "Zambezi", 
+                                    "Frontier waters" ~ "Frontier Waters", #case
+                                    "Great Southern river" 
+                                    ~ "Great Southern River")) |> 
+  mutate(tfdd_basins = replace_values(tfdd_basins,             #tfddbasins case
+                                   "GNRL" ~ "General", 
+                                   "Asi/Orontes, Nahr el Kebir,
+                                   Tigris-Euphrates/Shatt al Arab" 
+                                   ~ "Asi/Orontes, Nahr El Kebir, 
+                                   Tigris-Euphrates/Shatt al Arab"))
+
+#verify changes
+#\unique(iftd_clean$bccode)
+#unique(iftd_clean$basin_name)                         
+#unique(iftd_clean$country_name)
+#unique(iftd_clean$subregion)
+#unique(iftd_clean$treaty_basins)
+#unique(iftd_clean$tfdd_basins)
+```
+
+# Document Columns {#document-columns}
+
+<a id="audit doc_ cols"></a>
+
+```{r audit doc_ cols}
+audit_doc_cols <- iftd_clean |> 
+  select(contains("doc_"))
+
+#view all unique values to the features 
+#audit_doc_cols |>           
+ # map(~ sort(unique(.x)))
+```
+
+<a id="doc_ NAs"></a>
+
+```{r doc_ NAs}
+#view all NAs
+iftd_clean |>
+  select(contains("doc_")) |> 
+  map(~ sum(is.na(.x)))
+```
+
+## Tidy Document Columns {#tidy-document-columns}
+
+Though the `doc_` columns were standardized for NAs in this section, recodes were included in later sections. If they are not included in any code chunks, they were not recoded.
+
+NOTE: Signatories (`doc_signatories`) and the signatory location (`doc_location_signed`) were not standardized. If of interest, use the same techniques used in [Chunk 14](#basin%20column%20values%20-%20correct%20spelling).
+
+<a id="tidy document columns"></a>
+
+```{r tidy document columns}
+#Check NA totals across each variable
+iftd_clean <- iftd_clean |>
+  mutate(across(c("doc_name", "doc_signatories", "doc_purpose", 
+                  "doc_issue_area","doc_multilateral", "doc_location_signed", 
+                  "doc_geo_scope", "doc_minor_agreement", "doc_precedence"),
+                ~ if_else(.x %in% c("N.A.","Unknown"),
+                          NA_character_, .x)))                  #set true NAs
+
+#view NA totals for each doc_ columns
+iftd_clean |>
+  select(contains("doc_")) |> 
+  map(~ sum(is.na(.x)))
+
+```
+
+# Agreement Characteristics {#agreement-characteristics}
+
+## Audit Characteristics {#audit-agreement-characteristics}
+
+This section [audits](#audit-characteristics), [tidies](#characteristics-grouped-corrections), and [recodes](#characteristics-recodes) IFTD agreement characteristics.
+
+While auditing the characteristic columns, a grouping strategy was employed to organize and tidy (with the help of Posit Assistant) to first make entry corrections ([Group 0](#characteristics-group0)), standardize all NA variations ([Group 1](#characteristics-group1)), and correct all 'N' entries in multi-entry variables that appear to be another NA variation ([Group 2](#characteristics-group2)). Group 2 was necessary as most of the binary variables were imported as "N/Y" character strings and were not yet converted to numeric binaries (see Recodes: Binary Features). Though one of course could switch these steps, this was the most logically safe option in my view.
+
+### Audit Binaries (Characteristics) {#audit-characteristics}
+
+<a id="audit binary characteristics"></a>
+
+```{r audit binary characteristics, echo=FALSE}
+binary_characteristics <- c("hydropower","irrigation",      #other binaries
+                            "navigation", "fishing", "border_issues", 
+                            "territorial_issues", "iwrm", "infrastructure", 
+                            "conres_binding", "doc_multilateral", 
+                            "non_sig_riparians", "doc_binding", 
+                            "equity_sustainability", "local_needs", 
+                            "local_peoples_interests")
+
+iftd_clean |> 
+  select(all_of(binary_characteristics)) |> 
+  map(~ sort(unique(.x))) 
+```
+
+### Audit Factors (Characteristics) {#audit-factor-characteristics}
+
+<a id="characteristics multi-entry factors"></a>
+
+```{r characteristics multi-entry factors}
+
+factor_characteristics <- c("iwl", "treaty_law", "non_water_linkage", "rbo",
+                            "doc_precedence", "uncertainty_explicit", "gender",
+                            "environment", "wetlands", 
+                            "water_quality_objectives",
+                            "water_quality_measures", 
+                            "water_quality_pollution_regulation")
+
+#iftd_clean |> 
+ # select(all_of(factor_characteristics)) |> 
+  #map(~ sort(unique(.x))) 
+
+```
+
+## Grouped Corrections (Characteristics) {#characteristics-grouped-corrections}
+
+#### [Group 0]{.underline}: Characteristic Entry Error Corrections {#characteristics-group0}
+
+###### Binary Corrections {#correct-binary-characteristics}
+
+NOTE: `$equity_sustainability` had two "2" entries, which seem to be errors as the CSV provided no logical clues as to what the correction should be and were made "NA" (see [Chunk 24](#recode%20binary%20characteristics%20to%200-1). These entries are associated with the "Treaty between Uruguay and Argentina concerning the Rio de la Plata and the corresponding maritime boundary".
+
+*If you require this observation, contact the original OSU coding team for clarification.*
+
+<a id="correct other characteristic entry errors"></a>
+
+```{r correct other characteristic entry errors}
+
+iftd_clean <- iftd_clean |> 
+  mutate(hydropower = replace_values(hydropower, "y" ~ "Y"),
+         fishing = replace_values(fishing, "y" ~ "Y"),
+         local_needs = replace_values(local_needs, "y" ~ "Y"),
+         local_peoples_interests = replace_values(local_peoples_interests, 
+                                                  "y" ~ "Y"),
+         equity_sustainability = replace_values(equity_sustainability, 
+                                                  "y" ~ "Y"),
+         iwl = replace_values(iwl, "N" ~ "-1"),
+         non_water_linkage = replace_values(non_water_linkage, 
+                                        c("capital", "Capitol") ~ "Capital",
+                                        "political concessions" ~ 
+                                          "Political Concessions")
+           )
+
+iftd_clean |> 
+  select(all_of(binary_characteristics)) |> 
+  map(~ sort(unique(.x))) 
+```
+
+###### Factor Corrections {#correct-character-factors}
+
+`treaty_law` should hold a numeric code and `treaty_law_article` the article reference, but for a handful of rows the article text was entered directly into `treaty_law` (with `treaty_law_article` left blank), matching what's in the original Excel. One row also has a real code ("1,3") glued to the article text with a tab. This splits each correctly: article text moves to `treaty_law_article`, and `treaty_law` keeps only the real code (or becomes `NA` when there isn't one).
+
+<a id="correct treaty_law entry errors"></a>
+
+```{r correct treaty_law entry errors}
+#treaty_law & treaty_law_article entry errors
+
+iftd_clean |> 
+  filter(str_detect(treaty_law, regex("article", ignore_case = TRUE))) |> 
+  select(doc_name, treaty_law, treaty_law_article)
+
+iftd_clean <- iftd_clean |> 
+  mutate(misplaced_article = str_detect(treaty_law, 
+                                        regex("article", ignore_case = TRUE)),
+         article_text = if_else(misplaced_article,
+                                str_extract(treaty_law, 
+                                            "(?i)articles?\\b.*$"),
+                                NA_character_),
+         code_remainder = if_else(misplaced_article,
+                                  str_remove(treaty_law, 
+                                             "(?i)articles?\\b.*$") |> 
+                                    str_remove("[,\\t\\s]+$") |> 
+                                    str_trim(),
+                                  NA_character_),
+         treaty_law_article = if_else(misplaced_article, article_text, 
+                                      treaty_law_article),
+         treaty_law = case_when(misplaced_article & code_remainder == "" ~ NA_character_,
+                                misplaced_article ~ code_remainder,
+                                .default = treaty_law)) |> 
+  select(-misplaced_article, -article_text, -code_remainder)
+
+#verify fix
+iftd_clean |> 
+  count(str_detect(treaty_law, 
+                    regex("article", ignore_case = TRUE)))
+```
+
+#### [Group 1]{.underline}: Binary Characteristics NA Variations {#characteristics-group1}
+
+Please note, `conres_binding` was moved to the [Features](#agreement-features) section with the rest of the conflict resolution columns for subsequent tidying (specifically see [Chunk 32](#prior%20notification%20correction)).
+
+<a id="standardize binary characteristics NAs"></a>
+
+```{r standardize binary characteristics NAs, results="hide"}
+#view again if preferred
+iftd_clean |> 
+  select(all_of(binary_characteristics)) |> 
+  map(~ sort(unique(.x))) 
+
+group1_ch_na_strings <- c("N.A.", "N.A", "N/A", "NA", "n.a.", "N.A>", "N=", 
+                          "none", "None", "-1", "unknown", "Unknown")
+
+iftd_clean <- iftd_clean |> 
+  mutate(across(c(hydropower, irrigation, navigation, fishing, border_issues, 
+                  territorial_issues, iwrm, infrastructure, doc_multilateral, 
+                  non_sig_riparians, equity_sustainability, local_needs,
+                  local_peoples_interests),
+                ~ if_else(.x %in% group1_ch_na_strings, NA_character_, .x)),
+         equity_sustainability = na_if(equity_sustainability, "2")) 
+
+
+iftd_clean |>                               #verify N/Y values 
+  select(hydropower, irrigation, navigation, fishing, border_issues, 
+         territorial_issues, iwrm, infrastructure, doc_multilateral, 
+         non_sig_riparians, equity_sustainability, 
+         local_needs, local_peoples_interests) |> 
+  map(~ sort(unique(.x)))
+
+#Check NA totals across each variable
+#iftd_clean |> 
+ # summarise(across(c(hydropower, irrigation, border_issues, territorial_issues, 
+  #       iwl, iwrm, env_monitoring, treaty_law, infrastructure,
+   #      non_water_linkage, rbo, conres_binding, doc_multilateral, gender), ~ sum(is.na(.x))))
+```
+
+#### [Group 2]{.underline}: Factor and Multi-Entry Characteristics NA Variations {#characteristics-group2}
+
+<a id="standardize factor characteristics NAs"></a>
+
+```{r standardize factor characteristics NAs, results="hide"}
+
+factor_characteristics <- c("iwl", "treaty_law", "non_water_linkage", "rbo",
+                            "doc_precedence", "gender",
+                            "environment", "wetlands", 
+                            "water_quality_objectives",
+                            "water_quality_measures", 
+                            "water_quality_pollution_regulation")
+#view again if preferred
+#iftd_clean |> 
+ # select(all_of(factor_characteristics)) |> 
+#  map(~ sort(unique(.x))) 
+
+group2_ch_na_strings <- c("N", "N.A.", "N.A", "N/A", "NA", "n.a.", "N.A>", 
+                          "none", "None", "-1", "unknown", "Unknown")
+
+iftd_clean <- iftd_clean |> 
+  mutate(across(c(iwl, treaty_law, non_water_linkage, rbo, doc_precedence, 
+                  environment, wetlands, water_quality_objectives, 
+                  water_quality_measures, 
+                  water_quality_pollution_regulation),
+                ~ if_else(.x %in% group2_ch_na_strings, NA_character_, .x)),
+         gender = na_if(gender, -1)) 
+
+
+iftd_clean |>                               #verify N/Y values 
+  select(iwl, treaty_law, non_water_linkage, rbo, doc_precedence, 
+         environment, wetlands, water_quality_objectives, 
+         water_quality_measures, water_quality_pollution_regulation) |> 
+  map(~ sort(unique(.x)))
+
+#Check NA totals across each variable
+#iftd_clean |> 
+ # summarise(across(c(hydropower, irrigation, border_issues, territorial_issues, 
+  #       iwl, iwrm, env_monitoring, treaty_law, infrastructure,
+   #      non_water_linkage, rbo, conres_binding, doc_multilateral, gender), ~ sum(is.na(.x))))
+```
+
+## Recodes: Characteristics {#characteristics-recodes}
+
+#### Binary Recodes (Characteristics) {#characteristics-binary-recodes}
+
+These recodes switched the following columns from character to numeric (0-1) to indicate that agreements were in regard to the following issues and/or characteristics [1] or [0] not.
+
+<a id="recode binary characteristics to 0-1"></a>
+
+```{r recode binary characteristics to 0-1}
+
+true_binary_characteristics <- c("hydropower","irrigation",      #other binaries
+                                 "navigation", "fishing", 
+                                 "border_issues","territorial_issues","iwrm",
+                                 "infrastructure", "non_sig_riparians", 
+                                 "equity_sustainability", "local_needs", 
+                                 "local_peoples_interests")
+
+iftd_clean <- iftd_clean |> 
+  mutate(across(all_of(true_binary_characteristics),
+                ~ recode_values(.x, "Y" ~ 1, "N" ~ 0, default = NA_real_)),
+         doc_multilateral = recode_values(doc_multilateral, #1 = bilateral, 
+                                          "1" ~ 0, 
+                                          "2" ~ 1, #2 = multilateral -> 0/1
+                                          default = NA_real_))
+
+#verify recode & type
+iftd_clean |> 
+  select(all_of(true_binary_characteristics), doc_multilateral) |> 
+  map(~ list(class = class(.x), values = sort(unique(.x))))
+```
+
+#### Factor Recodes (Characteristics) {#characteristics-factor-recodes}
+
+##### RBO (Factor) {#rbo-factor-recode}
+
+RBO in the codebook is a multi-entry column as follows (p.10, column "AI"; column "AL" in 2022 CSV download):
+
+> [0] None: Agreement does not establish, modify, or replace an RBO.\
+>
+> [1] Establish: The agreement establishes an new RBO.\
+>
+> [2] Modify: The agreement modifies or refines an existing RBO.\
+>
+> [3] Replace: The agreement replaces an existing RBO.
+
+The following chunks audited and examined the `rbo` column that appeared to have codes that extended beyond the defined 0-3 (Codebook, p.10). These eight rows, given `rbo` values NA (originally -1) and 0-8 subsequently increasing down the column, are associated with one *inter-basin* agreement: (1894-05-12) "Agreement between Great Britain and the Independent State of the Congo relating to the spheres of influence...", between the Nile and Congo basins. This error indicates an Excel-autofill error (e.g., row-index counter) down the column, rather than purposeful entries.
+
+To be sure, a companion document, (1904-05-09) "Agreement...Modifying the agreement signed at Brussels 12 May 1894..." has entries [both of 0] that suggest no associated organization. A cursory internet search suggests that neither did. Thus, I recoded each entry as [0].
+
+<a id="audit & recode rbo"></a>
+
+```{r audit & recode rbo}
+#audit: rbo should max at category/level 3 (multiple entries like "1, 2" allowed)
+iftd_clean |> count(rbo, sort = TRUE)
+
+#rows 'rbo' code >3?
+iftd_clean |> 
+  filter(!is.na(rbo), str_detect(rbo, "[4-9]")) |> 
+  select(doc_name, country_name, basin_name, rbo, rbo_article, rbo_name)
+
+#recode: Excel-autofill error correction
+#row-index counter (NA, 0-8); no RBO applies, so reset all of its rows to 0
+iftd_clean <- iftd_clean |> 
+  mutate(rbo = if_else(
+    doc_name == "Agreement between Great Britain and the Independent State of the Congo relating to the spheres of influence of Great Britain and the Independent State of the Congo in East and Central Africa",
+    "0",
+    rbo))
+```
+
+<a id="verify rbo count correction"></a>
+
+```{r verify rbo count correction}
+#verify rbo fix
+iftd_clean |> 
+  filter(doc_name == "Agreement between Great Britain and the Independent State of the Congo relating to the spheres of influence of Great Britain and the Independent State of the Congo in East and Central Africa") |> 
+  select(country_name, basin_name, rbo)
+
+iftd_clean |> count(rbo, sort = TRUE)
+```
+
+##### Gender (Factor) {#gender-factor-recode}
+
+Gender is another multi-entry column that has several unique entries, though after the following actions above (e.g., filtering out groundwater), there are fewer entries. I made this a factor for the sake of ease and considering there are no multi-entry observations.
+
+<a id="audit: gender count"></a>
+
+```{r audit: gender count}
+iftd_clean |> count(gender, sort = TRUE)
+```
+
+Per the Codebook (p.34-35, column "EA. Gender Mainstreaming Reference", CVS column "ED"), `gender` codes are categories that describe the extent to which gender was mentioned in the agreement/associated document. The following descriptions were simplified from the codebook:
+
+> [0] [Not mentioned]{.underline}: No reference to gender in the document.
+>
+> [1] [Broad Reference]{.underline}: ...to marginalized, vulnerable or disadvantaged groups *without* specifying gender.
+>
+> [2] [Mentions Gender]{.underline}: ...in a broad sense, such as in reference to representation of women, gender equality and/or differences in needs, uses and practices, access to resources, vulnerabilities and adaptation capacity of men, women, and/or non-binary individuals.
+>
+> [3] [Mentions Specific Gender Commitments]{.underline}: ...specific tasks or commitments in reference to representation of women, gender equality and/or differences in needs, uses and practices, access to resources, vulnerabilities and adaptation capacity of men, women, and/or non-binary individuals.
+>
+> [4] [Action Plan/Strategy]{.underline}: Document creates and/or mandates the creation of an action plan for strategy for any areas [regarding codes] 2-3.
+>
+> [5] [Funding Plan]{.underline}: Document creates and/or mandates the creation of a funding plan for strategy for any areas [regarding codes] 2-3.
+>
+> [6] [Monitoring Plan]{.underline}: Document creates and/or mandates the creation of a monitoring plan/protocol for any areas [regarding codes] 2-3.
+>
+> [NA] Mentions specific gender commitments: (-1 = Not Available/Not Coded, already standardized to `NA` in [Chunk 23](#standardize%20factor%20characteristics%20NAs).
+
+NAs = 390
+
+<a id="gender factor recode"></a>
+
+```{r gender factor recode}
+iftd_clean <- iftd_clean |> 
+  mutate(gender = factor(gender,
+                         levels = c("0", "1", "2", "3", "4", "5", "6"),
+                         labels = c("None", 
+                                    "Broad Reference", 
+                                    "Mentions Gender", 
+                                    "Mentions Specific Gender Commitments",
+                                    "Action Plan/Strategy",
+                                    "Funding Plan",
+                                    "Monitoring Plan")))
+
+#verify
+class(iftd_clean$gender)                 #[1] factor
+iftd_clean |> count(gender, sort = TRUE)
+```
+
+# (ALL) Multi-Entry Variable Reordering & Spacing Duplicates {#all-multi-entry-reordering}
+
+Several multi-entry columns had the same code set entered in different orders (e.g. `"16P, 13P, 14P"` vs `"13P, 14P, 16P"`), and/or inconsistent comma spacing (e.g. `"1,3"` vs `"1, 3"`). Rather than hardcoding each pair, these columns were made canonical by re-sorting each row's codes in ascending order (numeric first, then alphabetically by any letter suffix) via `reorder_codes()`, matching the convention already used for `conres_mechanism`'s `"4, 3"` -\> `"3, 4"` fix.
+
+Beyond the reordering above, multi-entry columns across the dataset mix delimiter styles: `"1,2"` vs. `"1, 2"`, stray leading/trailing commas (e.g. `"4P, 5F, 17P, 19C,"` from `allocation`, which `reorder_codes()` alone turns into a dangling `", "` since the trailing comma produces an empty code), and inconsistent spacing within the same cell (e.g. `"2,3, 5"`). `clean_delimiters()` normalizes every multi-entry column to a uniform `", "` separator and drops any empty tokens, without changing code order (order was already handled above for the four reordered columns).
+
+`allocation` had three rows with a stray period inside individual codes (e.g. `"13.P, 14.P, 16.P"`, likely meant to be `"13P, 14P, 16P"`). This is a data-entry error, not a delimiter issue and is sorted in [Chunk 31](#standardize%20multi-entry%20delimiters%20III).
+
+NOTE 1: Posit Assistant was used in this section to aid writing the following functions (Chunks [29](#audit%20reordering%20duplicates%20-%20characteristics%20I)-[31](#standardize%20multi-entry%20delimiters%20III)) to debug, ensure argument logic, and capture each multi-entry column originally selected.
+
+NOTE 2: `infrastructure_prior_notification` was included in the [chunk that standardizes delimiters](#standardize%20multi-entry%20delimiters%20III), but was given its own [subsection](#prior%20notification%20correction) as it was a more involved investigative process.
+
+<a id="audit reordering duplicates - characteristics I"></a>
+
+```{r audit reordering duplicates - characteristics I}
+reorder_dupe_check <- function(col) {
+  iftd_clean |> 
+    filter(!is.na(.data[[col]])) |> 
+    distinct(value = .data[[col]]) |> 
+    mutate(sorted_codes = str_split(value, ",\\s*") |> 
+             map_chr(~ paste(sort(str_trim(.x)), collapse = ", "))) |> 
+    group_by(sorted_codes) |> 
+    filter(n() > 1) |> 
+    ungroup() |> 
+    arrange(sorted_codes)
+}
+
+map(c("allocation", "uncertainty_explicit", "iwl", "treaty_law"),
+    ~ {cat("\n===", .x, "===\n"); print(reorder_dupe_check(.x))})
+```
+
+<a id="recode reordering duplicates - characteristics II"></a>
+
+```{r recode reordering duplicates - characteristics II}
+reorder_codes <- function(x) {
+  if (is.na(x)) return(NA_character_)
+  codes <- str_trim(str_split(x, ",")[[1]])
+  nums <- as.numeric(str_extract(codes, "^[0-9]+"))
+  suffix <- str_extract(codes, "[^0-9]+$")
+  suffix <- if_else(is.na(suffix), "", suffix)
+  ord <- order(nums, suffix)
+  paste(codes[ord], collapse = ", ")
+}
+
+iftd_clean <- iftd_clean |> 
+  mutate(allocation = map_chr(allocation, reorder_codes),
+         uncertainty_explicit = map_chr(uncertainty_explicit, reorder_codes),
+         iwl = map_chr(iwl, reorder_codes),
+         treaty_law = map_chr(treaty_law, reorder_codes))
+
+#verify: should return 0 remaining dupes for each column
+map(c("allocation", "uncertainty_explicit", "iwl", "treaty_law"),
+    ~ {cat("\n===", .x, "===", 
+           nrow(reorder_dupe_check(.x)),
+           "remaining duplicates\n")})
+```
+
+## Standardize Multi-Entry Delimiters {#multi-entry-delimiters}
+
+<a id="standardize multi-entry delimiters III"></a>
+
+```{r standardize multi-entry delimiters III}
+clean_delimiters <- function(x) {
+  if (is.na(x)) return(NA_character_)
+  codes <- str_split(x, ",")[[1]] |> str_trim()
+  codes <- codes[codes != ""]          #drop empty tokens from trailing/double commas
+  paste(codes, collapse = ", ")
+}
+
+multi_entry_cols <- c("allocation", "uncertainty_explicit", "iwl", "treaty_law",
+                      "doc_precedence", "environment", "wetlands",
+                      "water_quality_objectives", "water_quality_measures",
+                      "water_quality_pollution_regulation", "conres_mechanism",
+                      "infrastructure_prior_notification")
+
+iftd_clean <- iftd_clean |> 
+  mutate(across(all_of(multi_entry_cols), ~ map_chr(.x, clean_delimiters)))
+
+#verify: no remaining trailing/leading/double-spaced commas
+iftd_clean |> 
+  select(all_of(multi_entry_cols)) |> 
+  map(~ .x[str_detect(.x, ",\\s*$|,[^ ]|\\s,|  ")] |> unique())
+```
+
+## Correct Prior Notification {#correct-prior-notification}
+
+Per the Codebook (p.26, column "CF. Prior Notification", CSV column "CI"), `infrastructure_prior_notification` codes are categories that describe the extent to which signatories are required to communicate their plans to "use additional water sources or construct infrastructure such as dams or diversion channels" (p.26) in the agreement/associated document. The following multi-entry descriptions were simplified from the codebook:
+
+> [1] [Not mentioned]{.underline}.
+>
+> [2] [Prior Notification]{.underline}: One riprarian has to notify the other about any planned measures.
+>
+> [3] [Prior Consultations]{.underline: The riparians are required to consult with each other any planned measures.
+>
+> [4] [Prior Agreement/Consent]{.underline}: The other riparians have to agree to the plans before any action can be undertaken.
+
+There were several coding discrepancies in the original CSV. First, there were "N"s and "Y"s. To follow the rules above, "N"s were changed to [1] and any "0"s were changed to "NA".
+
+The remaining "Y"s were rows associated with the (IDs 1158-1160) "Convention about the status of the Senegal River, signed at Nouakchott, on March 11, 1972." After investigating this document, I concluded that for my purposes, it should likely be "2, 3, 4" per the source below that allows for a browser translation to English from the original French.
+
+- SOURCE: <https://www.iea.ulaval.ca/en/treaty-text/2804>
+
+- *The OSU team was contacted to verify this entry. [29 Oct 2026]*
+
+Next, "1, 2" entries, associated with the (IDs 1969-1983) "Treaty for the Establishment of the East African Community signed at Arusha" (`date_signed_iso` == 1999-11-30) are contradictory according to the scheme in the codebook (listed above). Explicitly, "1" (not mentioned) contradicts "2" (notification).
+
+Treaty for the Establishment of the East African Community signed at Arusha
+
+Article 111(2)(d) states that the signatories "...shall provide prior and timely notification and relevant information to each other" on activities likely to have significant transboundary environmental impacts "and shall consult with each other at an early stage" (Source linked below, p.84-85). This meets [2] (prior notification) and [3] (prior consultation). Nothing in the article explicitly requires consent or approval, so [4] was not included. These rows were recoded to "2, 3".
+
+This issue was also rectified with the rows associated with "(IDs 3052-3066) "Treaty for the Establishment of the East African Community" (`date_signed_iso` == 2007-08-20), which amended the 1999 agreement in Chapters One, Five, Six, Eight, Nine, and Twenty-Nine. Chapter Nineteen, for which I changed the codes above, reflect this correction as well in the associated rows.
+
+- SOURCE: <https://www.eac.int/documents/category/key-documents?start=40>
+
+  - Toggle to the third page of documents and scroll to the bottom for the PDF download of the "EAC Treaty."
+
+- *The OSU team was contacted to verify this entry. [29 Oct 2026]*
+
+The final coding discrepancy to note was two (n = 2) "5" entries, associated with (IDs 931-932) "Exchange of letters between the Republic of France and Spain concerning the layout of the Bidasoa signed in Paris on May 23 1964" (`date_signed_iso` == 1964-05-23). I did not investigate this discrepancy.
+
+- *The OSU team was contacted to verify this entry. [29 Oct 2026]*
+
+<a id="prior notification correction"></a>
+
+```{r prior notification correction}
+iftd_clean <- iftd_clean |> 
+  mutate(
+    infrastructure_prior_notification = replace_values(
+      infrastructure_prior_notification, 
+      "N" ~ "1",
+      "Y" ~ "2, 3, 4",
+      "0" ~ NA_character_, 
+      "2,3" ~ "2, 3", 
+      "2,4" ~ "2, 4"),
+    # EAC Treaty correction, Article 111(2)(d): 1999 rows ("1, 2") and
+    # 2007 rows ("2"); Chapter Nineteen was not amended in 2007
+    infrastructure_prior_notification = replace_when(
+      infrastructure_prior_notification,
+      (entry_id %in% 1969:1983 & infrastructure_prior_notification == "1, 2") |
+        (entry_id %in% 3052:3066 & infrastructure_prior_notification == "2") ~ "2, 3"))
+
+iftd_clean |> 
+  count(infrastructure_prior_notification)
+```
+
+# Agreement Features {#agreement-features}
+
+This section [audits](#audit-features), [tidies](#), and [recodes](#feature-recodes) the characteristics of IFTD agreements.
+
+While auditing the feature columns, a grouping strategy was employed (with the help of Posit Assistant) to first make entry corrections (Group 0), standardize all NA variations (Group 1), and correct all 'N' entries in multi-entry variables that appear to be another NA variation (Group 2). Group 2 was necessary as most of the binary variables were imported as "N/Y" character strings and were not yet converted to numeric binaries (see Recodes: Binary Features). Though one of course could switch these steps, this was the most logically safe option in my view.
+
+## Audit Features {#audit-features}
+
+NOTE: The factor/multi-entry feature audit (Chunks [39](#audit%20factor%20features) and [40](#audit%20factor%20features%20-%20standardize%20entries)) was moved to the recode [section](#audit-features-factor-recodes).
+
+\#### Audit Binaries (Features)
+
+<a id="audit binary features"></a>
+
+```{r audit binary features, results = "hide"}
+audit_features <- c("info", "monitoring", "env_monitoring",
+                    "enforcement_mechanism","finance", "consultations", 
+                    "compensation", "national_laws", "conres_mechanism", 
+                    "conres_binding", "conres_external_actor", 
+                    "allocation","var_mgmt","needs_var",
+                    "uncertainty_explicit", "uncertainty_alt_scenarios",
+                    "uncertainty_prediction_model", "global_instruments",
+                    "infrastructure_construction_right", 
+                    "infrastructure_construction_ban",
+                    "infrastructure_prior_notification",
+                    "technical_cooperation", "stakeholder_involvement")
+
+iftd_clean |> 
+  select(all_of(audit_features)) |> 
+  map(~ sort(unique(.x))) 
+```
+
+## Grouped Corrections (Features) {#feature-grouped-corrections}
+
+### [Group 0]{.underline}: Feature Entry Error Corrections {#features-group0}
+
+Note: Posit Assistant was used to organize and debug the prefixed `conres_` columns and `consultation` and `compensation` errors.
+
+<a id="correct feature entry errors"></a>
+
+```{r correct feature entry errors}
+iftd_clean <- iftd_clean |> 
+  mutate(finance = replace_values(finance, "Article 5, 10" ~ "N"),
+         finance_article = replace_values(finance_article, "N" ~ "Article 5, 10"),
+         env_monitoring = replace_values(env_monitoring, "1" ~ "-1"),
+         var_mgmt = replace_values(var_mgmt, "9" ~ "N.A."), #9 value does not exist in codebook
+         uncertainty_prediction_model = 
+           replace_values(uncertainty_prediction_model,
+                          "1" ~ "-1",
+                          "0" ~ "-1"),
+         technical_cooperation = replace_values(technical_cooperation, 
+                                                "0" ~ "N.A.",
+                                                "y" ~ "Y"),
+         infrastructure_construction_right = 
+           replace_values(infrastructure_construction_right, 
+                                                "y" ~ "Y"),
+         )
+
+# after a cursory internet search for agreements where 'env_monitoring' and 'uncertainty_prediction_model' values of "1", these rows were given a character number for missing values ("-1") like other columns. 
+# These missings will be standardized to a true NA in a later chunk. 
+
+#unique(iftd_clean$finance)
+#unique(iftd_clean$env_monitoring)
+#unique(iftd_clean$uncertainty_prediction_model)
+```
+
+#### Conflict Resolution Error {#conflict-resolution-error}
+
+These anomalies were coding errors across three columns (listed below) that affected the same 8 rows in the IFTD (original row #s 1793-1800). These 8 rows were associated with European agreements; thus, I went back to Chunk 4 to filter to the African continent. As the code for this fix was completed for \$binding_explicit (see Chunk 6), I kept it for someone's future convenience with the original imported CSV column names (though already cleaned to snakecase, but WITHOUT my new naming conventions specified above).
+
+```         
+- \$binding_explicit's value "("Disputes will be resolved through diplomatic channels") → belongs in \$conflict_res_sum
+
+- \$conflict_res_sum's current value ("Article 18") → belongs in \$conflict_res_article
+
+- \$conflict_res_article's current value ("Y") → belongs in \$binding_explicit
+```
+
+<a id="correct conflict resolution error bt three cols"></a>
+
+```{r correct conflict resolution error bt three cols}
+#$binding, $conres_sum, and $conres_article error
+
+iftd_clean |> count(conres_binding, sort = TRUE)
+
+#iftd_clean |> 
+  #filter(conres_binding == "Disputes will be resolved through diplomatic channels") |> 
+  #View()
+
+#View(iftd_clean)
+
+iftd_clean <- iftd_clean |> 
+  mutate(shift_flag = conres_binding == "Disputes will be resolved through diplomatic channels",
+         tmp_binding = if_else(shift_flag, conres_article, conres_binding),
+         tmp_article = if_else(shift_flag, conres_summary, conres_article),
+         tmp_sum     = if_else(shift_flag, conres_binding, conres_summary),
+         conres_binding = tmp_binding,
+         conres_article = tmp_article,
+         conres_summary = tmp_sum) |> 
+  select(-shift_flag, -tmp_binding, -tmp_article, -tmp_sum)
+
+#lazy verify fix by viewing again. Should be empty
+#iftd_clean |> 
+  #filter(conres_binding == "Disputes will be resolved through diplomatic channels") |> 
+  #View()
+```
+
+##### Consultation and Compensation Error {#consultation-and-compensation-error}
+
+<a id="correct consultation and compensation entry errors"></a>
+
+```{r correct consultation and compensation entry errors}
+#unlike treaty_law (glued code + article text), here consultations/compensation
+#and their _article counterparts are simply swapped for a handful of rows: the
+#article reference landed in the main column, and the Y/N value landed in
+#the _article column. Fix is a straight swap, not text extraction.
+
+iftd_clean |> 
+  filter(str_detect(consultations, regex("article", 
+                                         ignore_case = TRUE))) |> 
+  distinct(consultations, consultations_article)
+
+iftd_clean |> 
+  filter(str_detect(compensation, regex("article", 
+                                        ignore_case = TRUE))) |> 
+  distinct(compensation, compensation_article)
+
+iftd_clean <- iftd_clean |> 
+  mutate(swapped_consultations = str_detect(consultations, 
+                                            regex("article", 
+                                                  ignore_case = TRUE)),
+         swapped_compensation = str_detect(compensation, 
+                                           regex("article", 
+                                                 ignore_case = TRUE)),
+         consultations_article_new = if_else(swapped_consultations, 
+                                             consultations, 
+                                             consultations_article),
+         consultations = if_else(swapped_consultations, 
+                                 consultations_article, consultations),
+         consultations_article = consultations_article_new,
+         compensation_article_new = if_else(swapped_compensation, 
+                                            compensation, compensation_article),
+         compensation = if_else(swapped_compensation, 
+                                compensation_article, compensation),
+         compensation_article = compensation_article_new) |> 
+  select(-swapped_consultations, -swapped_compensation, 
+         -consultations_article_new, -compensation_article_new)
+
+#verify fix
+iftd_clean |> 
+  count(str_detect(consultations, regex("article", 
+                                        ignore_case = TRUE)))
+
+iftd_clean |> 
+  count(str_detect(compensation, regex("article", 
+                                       ignore_case = TRUE)))
+```
+
+### [Group 1]{.underline}: All Feature NA Variations {#features-group1}
+
+<a id="standardize feature NAs"></a>
+
+```{r standardize feature NAs}
+iftd_clean |> 
+  select(all_of(audit_features)) |> 
+  map(~ sort(unique(.x))) 
+
+group1_ft_na_strings <- c("N.A.", "N.A", "N/A", "NA", "none", "None", "-1",
+                       "unknown", "Unknown")
+
+iftd_clean <- iftd_clean |> 
+  mutate(across(c(info, monitoring, env_monitoring, enforcement_mechanism, 
+                  finance, consultations, compensation, national_laws, 
+                  conres_mechanism, conres_binding, conres_external_actor, 
+                  allocation, var_mgmt, needs_var, uncertainty_explicit, 
+                  uncertainty_alt_scenarios, uncertainty_prediction_model, 
+                  global_instruments, infrastructure_construction_right, 
+                  infrastructure_construction_ban,
+                  infrastructure_prior_notification,
+                  technical_cooperation, stakeholder_involvement),
+                ~ if_else(.x %in% group1_ft_na_strings, NA_character_, .x)))
+
+
+  
+iftd_clean |>                               #verify N/Y values 
+  select(info, monitoring, env_monitoring, enforcement_mechanism, 
+         finance, consultations, compensation, national_laws, 
+         conres_mechanism, conres_binding, conres_external_actor, 
+         allocation, var_mgmt, needs_var, uncertainty_explicit, 
+         uncertainty_alt_scenarios, uncertainty_prediction_model, 
+         global_instruments, infrastructure_construction_right, 
+         infrastructure_construction_ban,
+         infrastructure_prior_notification,
+         technical_cooperation, stakeholder_involvement) |> 
+  map(~ sort(unique(.x)))
+
+#Check NA totals across each variable
+#iftd_clean |> 
+  #summarise(across(c(LIST COLS), ~ sum(is.na(.x))))
+
+```
+
+### [Group 2]{.underline}: Feature 'N's as NA (Non-binary Chr) {#features-group2}
+
+\<a id="standardize features with "N" as NA entries"\></a>
+
+```{r standardize features with "N" as NA entries}
+
+#iftd_clean |> 
+ # select(all_of(audit_features)) |> 
+ # map(~ sort(unique(.x))) 
+
+#compare across binary & factor columns 
+unique(iftd_clean$monitoring) #binary N/Y
+unique(iftd_clean$var_mgmt)  #factor 
+unique(iftd_clean$conres_mechanism)  #multi-entry 
+unique(iftd_clean$uncertainty_explicit)  #multi-entry 
+
+group2_ft_n_string <- c("N")
+
+iftd_clean <- iftd_clean |> 
+  mutate(across(c(conres_mechanism, var_mgmt, uncertainty_explicit),
+                ~ if_else(.x %in% group2_ft_n_string, NA_character_, .x)))
+  
+iftd_clean |>                               #verify N/Y values 
+  select(conres_mechanism, var_mgmt, uncertainty_explicit) |> 
+  map(~ sort(unique(.x)))
+
+#Check NA totals across each variable
+#iftd_clean |> 
+  #summarise(across(c(LIST COLS), ~ sum(is.na(.x))))
+```
+
+## Recodes: Features {#feature-recodes}
+
+### Binary Recodes (Features) {#feature-recodes-binary}
+
+Of `audit_features`, the following have clean [N/Y] entries (after Groups 0-2) to be recoded to numeric [0/1]: `info`, `monitoring`, `env_monitoring`, `enforcement`, `finance`, `consultations`, `compensation`, `national_laws`, `conres_binding`, `conres_external_actor`, `needs_var`, `uncertainty_alt_scenarios`, `uncertainty_prediction_model`, `infrastructure_construction_right`, `infrastructure_construction_ban`, `technical_cooperation`, and `stakeholder_involvement`. These recodes indicate that agreements represented the following features [1] or [0] not.
+
+`conres_mechanism`, `allocation`, `var_mgmt`, `uncertainty_explicit`, `global_instruments`, and `infrastructure_prior_notification` are multi-entry/multi-category (not simple N/Y), so they're left as-is here and handled in [Factor Recodes (Features)](#features-recodes), with dummy-coding later. `uncertainty_explicit` was kept in this section with the rest of the `uncertainty_` columns after accounting for NAs, despite it not necessarily being clear legal features/mechanisms; however, these certainly could be considered characteristics.
+
+<a id="recode binary features to 0-1"></a>
+
+```{r recode binary features to 0-1}
+binary_features <- c("info", "monitoring", "env_monitoring", "enforcement", 
+                     "finance", "consultations", "compensation", 
+                     "national_laws", "conres_binding", 
+                     "conres_external_actor", "needs_var",
+                     "uncertainty_alt_scenarios", 
+                     "uncertainty_prediction_model",
+                     "infrastructure_construction_right",
+                     "infrastructure_construction_ban",
+                     "technical_cooperation", "stakeholder_involvement")
+
+iftd_clean <- iftd_clean |> 
+  mutate(across(all_of(binary_features),
+                ~ recode_values(.x, "Y" ~ 1, 
+                                "N" ~ 0, 
+                                default = NA_real_)))
+
+#verify recode & column type
+iftd_clean |> 
+  select(all_of(binary_features)) |> 
+  map(~ list(class = class(.x), values = sort(unique(.x))))
+```
+
+### Factor Recodes (Features) {#features-recodes}
+
+`conres_mechanism`, `allocation`, `var_mgmt`, `uncertainty_explicit`, `global_instruments`, and `infrastructure_prior_notification` are the remaining features with multi-entry/multi-category entries. These columns were made into true factors and the levels are set properly for deeper investigation.
+
+#### Audit Factors (Features) {#audit-features-factor-recodes}
+
+First, I standardized the entries in the factor features, removing any "." in entries as delimiters in coding schemes, and included spaces where they were not present. After auditing, I concluded that `var_mgmt` is the only 'true' factor, with four distinct levels (i.e., categories) ([Chunk 42](#variability%20management%20factor%20recode)).
+
+<a id="audit factor features"></a>
+
+```{r audit factor features}
+factor_features <- c("conres_mechanism", "allocation", "var_mgmt",
+                     "uncertainty_explicit", "global_instruments",
+                     "infrastructure_prior_notification")
+
+#to view output:
+iftd_clean |> 
+  select(all_of(factor_features)) |> 
+  map(~ sort(unique(.x)))
+  
+```
+
+<a id="audit factor features - standardize entries"></a>
+
+```{r audit factor features - standardize entries}
+#standardize space delimiters and numerical mechanisms to reduce unique entries
+iftd_clean <- iftd_clean |> 
+  mutate(conres_mechanism = replace_values(conres_mechanism,          #conres
+                                       c("1, 2, 4, 3", "1, 2, 4,3", 
+                                         "1,2,3, 4", "1, 2, 4, 3") 
+                                       ~ "1, 2, 3, 4",
+                                       "1,2" ~ "1, 2", 
+                                       "1,2,4" ~ "1, 2, 4",
+                                       "1, 2, 5, 3" ~ "1, 2, 3, 5",
+                                       "1,2,4,5, 3" ~ "1, 2, 3, 4, 5",
+                                       "1,4" ~ "1, 4",
+                                       "1, 4, 3" ~ "1, 3, 4",
+                                       "1, 5, 3" ~ "1, 3, 5",
+                                       "1, 4, 5, 3" ~ "1, 3, 4, 5",
+                                       "2, 4, 3" ~ "2, 3, 4", 
+                                       "2, 5, 3" ~ "2, 3, 5",       #reordered duplicate
+                                       c("2, 4, 5, 3", "2, 4, 5,3") 
+                                       ~ "2, 3, 4, 5",
+                                       "2,3" ~ "2, 3",
+                                       "2,4" ~ "2, 4",
+                                       "2,5" ~ "2, 5",
+                                       "2,4,5" ~ "2, 4, 5",
+                                       "4," ~ "4",
+                                       "4, 3" ~ "3, 4"),   #reordered duplicate
+         allocation = replace_values(allocation,                        #allocation
+                                 "13.P, 14.P, 16.P" ~ "13P, 14P, 16P",
+                                 "15I,  17P" ~ "15I, 17P",
+                                  "16 J, 16M, 19J, 19M" ~  "16J, 16M, 19J, 19M", 
+                                 "17 J, 16M, 19J, 19M" ~ "17J, 16M, 19J, 19M",
+                                 "18 J, 16M, 19J, 19M" ~ "18J, 16M, 19J, 19M",
+                                 #Cameroon row: "19 J" is a space-typo duplicate
+                                 #19J already present later in the list; consolidate to one
+                                 "19 J, 16M, 19J, 19M" ~ "16M, 19J, 19M"))
+
+#verify
+#iftd_clean |> 
+ # select(conres_mechanism, allocation) |> 
+  #map(~ sort(unique(.x)))
+```
+
+##### Variability Management (Factor) {#variability-management-factor}
+
+<a id="count variability management levels"></a>
+
+```{r count variability management levels}
+iftd_clean |> count(var_mgmt, sort = TRUE)
+```
+
+`var_mgmt` codes are those agreements that mention "specifically about an extreme event" (Codebook, p.28, column "CV" and "CY" in the CSV, "Variability Management"):
+
+> [0] None.
+>
+> [1] Flood control.
+>
+> [2] Dry season control.
+>
+> [3] Both.
+>
+> [NA] (-1) Not Available/Not Coded, and/or already standardized to `NA` in Group 1.
+
+NAs = 390
+
+<a id="variability management factor recode"></a>
+
+```{r variability management factor recode}
+iftd_clean <- iftd_clean |> 
+  mutate(var_mgmt_factor = factor(var_mgmt,
+                                  levels = c("0", "1", "2", "3"),
+                                  labels = c("None", "Flood control", 
+                                             "Dry season control", "Both")))
+
+#verify
+class(iftd_clean$var_mgmt_factor)                 #[1] factor
+iftd_clean |> count(var_mgmt_factor, sort = TRUE)
+```
+
+# Later Duplicates & Corrections by Date & Basin {#later-duplicates-corrections}
+
+*Any references to the Entry IDs for each agreement (denoted throughout subsection as "(ID(s) \#)", are to the original CSV's entry ID numbers prior to row collapse).*
+
+## Dates (Bulk by rows)
+
+These dates are corrected in bulk here. These were discovered during a specific coding process to determine agreement lineage where blanks were in the original CSV. My codes can be made available upon request.
+
+```{r bulk date corrections audit}
+iftd_clean <- iftd_clean |> 
+  mutate(
+# 142:144     - year only, converted to 2004 and didn't parse
+    date_signed_iso = replace_when(date_signed_iso,              
+                            entry_id %in% 142:144 ~ as.Date("1904-04-25")),
+         agreement_year = replace_when(agreement_year,
+                            entry_id %in% 142:144 ~ 1904),
+         date_signed_raw = replace_when(date_signed_raw,
+                            entry_id %in% 142:144 ~ "1904-04-25"),
+         date_signed_iso_text = replace_when(date_signed_raw,
+                            entry_id %in% 142:144 ~ "1904-04-25"), 
+# 835:838 - original signing date (1963-07-26) incorrect: 1991-01-30
+         date_signed_iso = replace_when(date_signed_iso,               
+                            entry_id %in% 835:838 ~ as.Date("1991-01-30")),
+         agreement_year = replace_when(agreement_year,
+                            entry_id %in% 835:838 ~ 1991),
+         date_signed_raw = replace_when(date_signed_raw,
+                            entry_id %in% 835:838 ~ "1991-01-30"),
+         date_signed_iso_text = replace_when(date_signed_raw,
+                            entry_id %in% 835:838 ~ "1991-01-30"), 
+# 1004:1012 - original signing date (1981-05-15) incorrect: 1968-01-03
+         date_signed_iso = replace_when(date_signed_iso,             
+                            entry_id %in% 1004:1012 ~ as.Date("1968-01-03")),
+         agreement_year = replace_when(agreement_year,
+                            entry_id %in% 1004:1012 ~ 1991),
+         date_signed_raw = replace_when(date_signed_raw,
+                            entry_id %in% 1004:1012 ~ "1968-01-03"),
+         date_signed_iso_text = replace_when(date_signed_raw,
+                            entry_id %in% 1004:1012 ~ "1968-01-03"), 
+# 1311:1313 - original signing date (1981-06-06) incorrect
+         date_signed_iso = replace_when(date_signed_iso,             
+                            entry_id %in% 1311:1313 ~ as.Date("1978-06-30")),
+         agreement_year = replace_when(agreement_year,
+                            entry_id %in% 1311:1313 ~ 1978),
+         date_signed_raw = replace_when(date_signed_raw,
+                            entry_id %in% 1311:1313 ~ "1978-06-30"),
+         date_signed_iso_text = replace_when(date_signed_raw,
+                            entry_id %in% 1311:1313 ~ "1978-06-30"), 
+# 1521:1522 - original signing date (1989-06-01) incorrect
+         date_signed_iso = replace_when(date_signed_iso,             
+                            entry_id %in% 1521:1522 ~ as.Date("1987-06-01")),
+         agreement_year = replace_when(agreement_year,
+                            entry_id %in% 1521:1522 ~ 1987),
+         date_signed_raw = replace_when(date_signed_raw,
+                            entry_id %in% 1521:1522 ~ "1987-06-01"),
+         date_signed_iso_text = replace_when(date_signed_raw,
+                            entry_id %in% 1521:1522 ~ "1987-06-01"), 
+# 2697:2699 - original signing date (2006-06-06) incorrect
+         date_signed_iso = replace_when(date_signed_iso,             
+                            entry_id %in% 2697:2699 ~ as.Date("2007-04-01")),
+         agreement_year = replace_when(agreement_year,
+                            entry_id %in% 2697:2699 ~ 2007),
+         agreement_month = replace_when(agreement_month,
+                            entry_id %in% 2697:2699 ~ 04),
+         date_signed_raw = replace_when(date_signed_raw,
+                            entry_id %in% 2697:2699 ~ "2007-04-01"),
+         date_signed_iso_text = replace_when(date_signed_raw,
+                            entry_id %in% 2697:2699 ~ "2007-04-01"))    
+         
+
+iftd_clean |> 
+  filter(entry_id %in% 2697:2699) |> 
+  select(entry_id, country_name, doc_name_abbr, date_signed_iso, agreement_year,
+         agreement_month, date_signed_raw, date_signed_iso_text)
+```
+
+## Gambia: Potential duplicates
+
+Manual auditing suggested that three agreements looked alike by name and date (all with 1978-06-30):
+
+> 1.  (IDs 3589-3592) Convention about the status of the Gambia River
+>
+> 2.  (IDs 1377-1379) Convention relating to the status of the River Gambia
+>
+> 3.  (IDs 1314-1315) Convention relating to the status of the river gambia
+
+However, they were determined to be different as exemplified by signatories, with the final being basin-wide. Thus, they were corrected in the name and label to differentiate in the future.
+
+```{r gambia name and label correction}
+iftd_clean <- iftd_clean |> 
+  mutate(doc_name = replace_when(doc_name, 
+                                 entry_id %in% 3589:3592 ~ "[Bilateral] Convention about the status of the Gambia River",
+                                 entry_id %in% 1377:1379 ~ "[Trilateral] Convention relating to the status of the River Gambia",
+                                 entry_id %in% 1314:1315 ~ "[Basin-wide] Convention relating to the status of the river gambia"))
+
+iftd_clean |> 
+  select(doc_name_abbr, basin_name, date_signed_iso, date_signed_raw, 
+         agreement_year) |> 
+  filter(basin_name == "Gambia") |> 
+  arrange(date_signed_iso, doc_name_abbr)
+```
+
+## Juba-Shibeli: Date
+
+Manual auditing showed that the rows associated with the (IDs 175-176) "Agreement between Great Britain and Ethiopia relative to the Frontiers between British East Africa..." in the Juba-Shibeli basin were dated as 1907 in the original CSV, but still incorrectly parsed as 2007. Errors were corrected and verified.
+
+```{r audit juba date error}
+iftd_clean |> 
+  select(entry_id, basin_name, date_signed_iso, date_signed_raw, 
+         date_signed_iso_text, agreement_year, doc_name) |> 
+  filter(basin_name == "Juba-Shibeli") |> 
+  arrange(date_signed_iso, doc_name)
+```
+
+```{r correct juba date error}
+iftd_clean <- iftd_clean |> 
+  mutate(date_signed_iso = replace_when(date_signed_iso,              
+                            entry_id %in% 175:176 ~ as.Date("1907-12-06")),
+         agreement_year = replace_when(agreement_year,
+                            entry_id %in% 175:176 ~ 1907),
+         date_signed_raw = replace_when(date_signed_raw,
+                            entry_id %in% 175:176 ~ "1907-12-06"),
+         date_signed_iso_text = replace_when(date_signed_raw,
+                            entry_id %in% 175:176 ~ "1907-12-06"))
+
+iftd_clean |> 
+  select(entry_id, basin_name, date_signed_iso, date_signed_raw, 
+         agreement_year, agreement_month, doc_name) |> 
+  filter(basin_name == "Juba-Shibeli") |> 
+  arrange(date_signed_iso, doc_name)
+```
+
+## Limpopo: Date Entry Error
+
+Manual auditing showed that the rows associated with the (IDs 2219-2220) "Agreement on the Establishment of the Joint Permanent Technical Commission. 1997" in the Limpopo basin were dated as 1905 in the original CSV, but still incorrectly parsed as 2005. However, the document name indicated a completely different year (which could be a ratification or entry into force date). A cursory search shows that this bilateral committee was indeed created in 1997. Errors were corrected and verified.
+
+```{r audit limpopo date error}
+iftd_clean |> 
+  select(entry_id, basin_name, date_signed_iso, date_signed_raw, 
+         date_signed_iso_text, agreement_year, doc_name) |> 
+  filter(basin_name == "Limpopo") |> 
+  arrange(date_signed_iso, doc_name)
+```
+
+```{r correct limpopo date error}
+iftd_clean <- iftd_clean |> 
+  mutate(date_signed_iso = replace_values(date_signed_iso,
+                                         from = as.Date("2005-06-19"),
+                                         to = as.Date("1997-06-19")),
+         agreement_year = replace_values(agreement_year, 
+                                         from = 2005,
+                                         to = 1997),
+         date_signed_raw = replace_values(date_signed_raw, 
+                                               from = "6/19/05",
+                                               to = "1997-06-19"),
+         date_signed_iso_text = replace_values(date_signed_iso_text, 
+                                               from = "38522",
+                                               to = "1997-06-19"))
+
+iftd_clean |> 
+  select(entry_id, basin_name, date_signed_iso, date_signed_raw, 
+         date_signed_iso_text, agreement_year, doc_name) |> 
+  filter(basin_name == "Limpopo") |> 
+  arrange(date_signed_iso, doc_name)
+```
+
+## Moa: Date
+
+Manual auditing showed that the rows associated with the (IDs 222-223) "Agreement between Great Britain and France respecting the boundary between Sierra Leone and French Guinea" in the Moa basin were dated as 1913 in the original CSV, but still incorrectly parsed as 2013.
+
+Errors were corrected and verified.
+
+```{r audit moa date error}
+iftd_clean |> 
+  select(entry_id, basin_name, date_signed_iso, date_signed_raw, 
+         date_signed_iso_text, agreement_year, doc_name) |> 
+  filter(basin_name == "Moa") |> 
+  arrange(date_signed_iso, doc_name)
+```
+
+```{r correct moa date error}
+iftd_clean <- iftd_clean |> 
+  mutate(date_signed_iso = replace_values(date_signed_iso,
+                                         from = as.Date("2013-09-04"),
+                                         to = as.Date("1913-09-04")),
+         agreement_year = replace_values(agreement_year, 
+                                         from = 2013,
+                                         to = 1913),
+         date_signed_raw = replace_values(date_signed_raw, 
+                                          from = "9/4/13",
+                                          to = "1913-04-13"),
+         date_signed_iso_text = replace_values(date_signed_iso_text, 
+                                               from = "9/4/13",
+                                               to = "1913-04-13"))
+
+iftd_clean |> 
+  select(entry_id, basin_name, date_signed_iso, date_signed_raw, 
+         date_signed_iso_text, agreement_year, doc_name) |> 
+  filter(basin_name == "Moa") |> 
+  arrange(date_signed_iso, doc_name)
+```
+
+## Niger:
+
+Several corrections were made once filtered to the Niger Basin.
+
+### Date
+
+Manual auditing showed that the rows associated with the (IDs 157-164) "Agreement between France and Great Britain relative to the frontier between French and British possessions from the Gulf of Guinea to the Niger" in the Niger basin were dated as 1906 in the original CSV, but still incorrectly parsed as 2006.
+
+Errors were corrected and verified.
+
+```{r audit niger date error}
+iftd_clean |> 
+  select(entry_id, basin_name, date_signed_iso, date_signed_raw, 
+         date_signed_iso_text, agreement_year, doc_name) |> 
+  filter(basin_name == "Niger") |> 
+  arrange(entry_id, date_signed_iso, doc_name) #added an arrangement by entry_id because there are many more rows in this basin 
+```
+
+```{r correct niger date error}
+iftd_clean <- iftd_clean |> 
+  mutate(date_signed_iso = replace_values(date_signed_iso,
+                                         from = as.Date("2006-10-19"),
+                                         to = as.Date("1906-10-19")),
+         agreement_year = replace_values(agreement_year, 
+                                         from = 2006,
+                                         to = 1906),
+         date_signed_raw = replace_values(date_signed_raw, 
+                                          from = "10/19/06",
+                                          to = "1906-10-19"),
+         date_signed_iso_text = replace_values(date_signed_iso_text, 
+                                               from = "10/19/06",
+                                               to = "1906-10-19"))
+
+iftd_clean |> 
+  select(entry_id, basin_name, date_signed_iso, date_signed_raw, 
+         date_signed_iso_text, agreement_year, doc_name) |> 
+  filter(basin_name == "Niger") |> 
+  arrange(entry_id, date_signed_iso, doc_name)
+```
+
+### Duplicate agreement entry:
+
+Manual auditing showed that the rows associated with the following IDs and agreements were duplicate entries.
+
+> 1.  (IDs 959-967) "Agreement concerning the Niger River Commission and the navigation and transport on the River Niger."
+>
+> and
+>
+> 2.  (IDs 1413-1421) "Agreement concerning the Niger River Commission and the navigation and transport on the river Niger. Done at Niamey, on 25 November 1964"
+
+I kept the first upon manual comparison between them in the original CSV, as it had more filled out column entries than the second.
+
+```{r audit niger duplicate agreement entry}
+iftd_clean |> 
+  select(entry_id, basin_name, date_signed_iso, date_signed_raw, 
+         date_signed_iso_text, agreement_year, doc_name) |> 
+  filter(basin_name == "Niger",
+         entry_id > 900 & entry_id < 1425) |>   #filter range per the IDs above
+  arrange(entry_id, date_signed_iso, doc_name)
+```
+
+```{r check ids pre niger !filter}
+iftd_clean |>
+  filter(entry_id %in% 1413:1421) |>
+  select(entry_id, basin_name, doc_name)
+```
+
+```{r correct niger duplicate agreement entry}
+iftd_clean <- iftd_clean |> 
+  filter(!(basin_name == "Niger" &
+           entry_id %in% 1413:1421))
+  
+iftd_clean |> 
+  select(entry_id, basin_name, date_signed_iso, date_signed_raw, 
+         date_signed_iso_text, agreement_year, doc_name) |> 
+  filter(basin_name == "Niger",
+         entry_id > 900 & entry_id < 1425) |>   #filter range per the IDs above
+  arrange(entry_id, date_signed_iso, doc_name)
+```
+
+```{r check ids post niger !filter}
+iftd_clean |>
+  filter(entry_id %in% 1413:1421) |>
+  select(entry_id, basin_name, doc_name)
+```
+
+### Tidy other names
+
+Other `doc_name` entries were tidied for the sake of reading clarity and concision.
+
+(IDs 1004-1012) "Agreement concerning the Niger River Commission and the Navigation and Transport on the River Niger. Done at Niamey, on 25 November 1964 [Rectification]. Niamey, 15 May, 1968"
+
+(IDs 1059-1067) "Agreement concerning the Niger River Commission and the navigation and transport on the River Niger. Done at Niamey, on 25 November 1964." Amendment to article 2 of the above said agreement"
+
+```{r niger tidy doc names}
+iftd_clean <- iftd_clean |> 
+  mutate(doc_name = replace_when(doc_name, 
+                                 entry_id %in% 1004:1012 ~   
+                                "Agreement concerning the Niger River Commission and the Navigation and Transport on the River Niger (Rectification)"),
+         doc_name = replace_when(doc_name, 
+                                 entry_id %in% 1059:1067 ~ "Agreement concerning the Niger River Commission and the Navigation and Transport on the River Niger (Amendment to Article 2)"))
+
+#sample verification 
+iftd_clean |>
+  filter(entry_id %in% 1004:1012) |>
+  select(entry_id, basin_name, doc_name)
+```
+
+## Nile: Multiple Dates
+
+Manual auditing showed that the rows associated with several agreements in the Nile basin were dated accordingly in the original CSV, but parsed incorrectly. Each incorrect year was corrected () to the year in the CSV and verified.
+
+> 1.  (IDs 138-139) "Exchange of notes between Great Britain and Ethiopia":
+>
+>     2002-03-18 → 1902
+>
+> 2.  (IDs 140-141) "Treaties between Great Britain and Ethiopia, relative to the frontiers between Anglo-Egyptian Soudan, Ethiopia, and Erythroea (Railway to connect Soudan with Uganda)"
+>
+>     2002-05-15 → 1902
+>
+> 3.  (IDs 153-154) "Agreement between Great Britain and the Independent State of the Congo, modifying the agreement signed at Brussels 12 May 1894, relating to the spheres of influence of Great Britain and the Independent State of the Congo in East and Central Africa"
+>
+>     2006-05-09 → 1906
+>
+> 4.  (IDs 172-174) "Agreement between Great Britain, France, and Italy, respecting Abyssinia, signed at London, 13th December, 1906"
+>
+>     2006-12-13 → 1906
+
+```{r audit nile date errors}
+iftd_clean |> 
+  select(entry_id, basin_name, date_signed_iso, date_signed_raw, 
+         date_signed_iso_text, agreement_year, doc_name) |> 
+  filter(basin_name == "Nile") |> 
+  filter(entry_id < 175) |> 
+  arrange(entry_id, date_signed_iso, doc_name) #added an arrangement by entry_id because there are many more rows in this basin 
+```
+
+```{r correct nile date errors}
+iftd_clean <- iftd_clean |> 
+  mutate(date_signed_iso = replace_values(date_signed_iso,
+                                         from = as.Date("2002-03-18"),
+                                         to = as.Date("1902-03-18")),
+         agreement_year = replace_values(agreement_year, 
+                                         from = 2002,
+                                         to = 1902),
+         date_signed_raw = replace_values(date_signed_raw, 
+                                          from = "3/18/02",
+                                          to = "1902-03-18"),
+         date_signed_iso_text = replace_values(date_signed_iso_text, 
+                                               from = "3/18/02",
+                                               to = "1902-03-18")) |> 
+  mutate(date_signed_iso = replace_values(date_signed_iso,
+                                         from = as.Date("2002-05-15"),
+                                         to = as.Date("1902-05-15")),
+         agreement_year = replace_values(agreement_year, 
+                                         from = 2002,
+                                         to = 1902),
+         date_signed_raw = replace_values(date_signed_raw, 
+                                          from = "5/15/02",
+                                          to = "1902-05-15"),
+         date_signed_iso_text = replace_values(date_signed_iso_text, 
+                                               from = "5/15/02",
+                                               to = "1902-05-15")) |> 
+  mutate(date_signed_iso = replace_values(date_signed_iso,
+                                          from = as.Date("2006-05-09"),
+                                          to = as.Date("1906-05-09")),
+         agreement_year = replace_values(agreement_year, 
+                                         from = 2006,
+                                         to = 1906),
+         date_signed_raw = replace_values(date_signed_raw, 
+                                          from = "5/9/06",
+                                          to = "1906-05-09"),
+         date_signed_iso_text = replace_values(date_signed_iso_text, 
+                                               from = "5/9/06",
+                                               to = "1906-05-09")) |> 
+  mutate(date_signed_iso = replace_values(date_signed_iso,
+                                          from = as.Date("2006-12-13"),
+                                          to = as.Date("1906-12-13")),
+         agreement_year = replace_values(agreement_year, 
+                                         from = 2006,
+                                         to = 1906),
+         date_signed_raw = replace_values(date_signed_raw, 
+                                          from = "12/13/06",
+                                          to = "1906-12-13"),
+         date_signed_iso_text = replace_values(date_signed_iso_text, 
+                                               from = "12/13/06",
+                                               to = "1906-12-13"))
+
+iftd_clean |> 
+  select(entry_id, basin_name, date_signed_iso, date_signed_raw, 
+         date_signed_iso_text, agreement_year, doc_name) |> 
+  filter(basin_name == "Nile") |> 
+  filter(entry_id < 175) |> 
+  arrange(entry_id, date_signed_iso, doc_name)
+```
+
+## Okavango: Duplicate agreements with same dates (1990-09-18)
+
+Two sets of the same agreement applied to several basins was noticed when applied to a filter to the Okavango basin.
+
+> 1.  (IDs 1539-1548) "Agreement On General Cooperation And The Creation Of The Angolan-Namibian Joint Commission Of Cooperation. 18 September, 1990"
+>
+> and
+>
+> 2.  (IDs 2460-2467) "Agreement between the Government of the People's Republic of Angola and the Government of the Republic of Namibia on general co-operation and the creation of the Angolan-Namibian Joint Commission of Co-operation"
+
+[**Solution**]{.underline}**:** Kept first range of IDs for better data entry relative to the second and concise document labeling.
+
+```{r audit agreement duplicate}
+iftd_clean |> 
+  filter(entry_id %in% c(1539:1548, 2460:2467)) |> 
+  select(entry_id, basin_name, doc_name_abbr, date_signed_iso, agreement_year) 
+```
+
+```{r check ids pre duplicate drop}
+iftd_clean |>
+  filter(entry_id %in% 2460:2467) |>
+  select(entry_id, basin_name, doc_name_abbr)
+```
+
+```{r correct duplicate agreement entry}
+iftd_clean <- iftd_clean |> 
+  filter(!entry_id %in% 2460:2467)
+```
+
+```{r check ids post okavango !filter}
+iftd_clean |>
+  filter(entry_id %in% 2460:2467) |>
+  select(entry_id, basin_name, doc_name)
+```
+
+In addition, in the first set of IDs, ID 1540 appears to be either a header row for the set, or a duplicate of row (entry) 1544 and is also dropped.
+
+```{r drop entry duplicate 1540}
+iftd_clean <- iftd_clean |> 
+  filter(!entry_id %in% 1539:1540)
+  
+iftd_clean |>
+  filter(entry_id %in% 1539:1540) |>
+  select(entry_id, basin_name, doc_name)
+```
+
+NOTE: Entries 2697, 2698, and 2699 were corrected in the bulk date correction section (from 2006-00-00 to 2007-04-01).
+
+```{r check okavango 2697 2698 and 2699 agreement_year}
+iftd_clean |> 
+  select(entry_id, date_signed_iso, doc_name_abbr, basin_name, date_signed_raw, 
+         date_signed_iso_text, agreement_year, agreement_month) |> 
+  filter(basin_name == "Okavango")   #filter range per the IDs above
+```
+
+## Oueme: Date: 2006-10-19 --\> 1906
+
+Manual auditing showed that the rows associated with the (IDs 165-166) "Agreement between France and Great Britain relative to the frontier between French and British possessions from the Gulf of Guinea to the Niger" in the Oueme basin were dated as 1906 in the original CSV, but still incorrectly parsed as 2006 at one point.
+
+Corrected errors are verified by the filter below.
+
+```{r audit oueme date errors}
+iftd_clean |> 
+  select(entry_id, basin_name, date_signed_iso, date_signed_raw, 
+         date_signed_iso_text, agreement_year, doc_name) |> 
+  filter(basin_name == "Oueme") |> 
+  arrange(entry_id, date_signed_iso, doc_name) #added an arrangement by entry_id because there are many more rows in this basin 
+```
+
+## Senegal:
+
+### Senegal Duplicates with same date (1972-03-11)
+
+1.  (IDs 1158-1160) Convention about the status of the Senegal River, signed at Nouakchott, on March 11, 1972
+
+2.  (IDs 1161-1163) Convention pertaining to the creation of the organization for the management of the Senegal river, signed at Nouakchott
+
+3.  (IDs 1342-1344) Convention for the creation of the organization for the development of the Senegal river, signed at Nouakchott, on March 11, 1972
+
+4.  (IDs 2778-2780) Convention creating organization for the development of the Senegal River
+
+```{r audit senegal 1970 agmt duplicate}
+iftd_clean |> 
+  mutate(doc_label = str_trunc(doc_name, width = 50)) |> 
+  select(doc_label, basin_name, date_signed_iso, date_signed_raw, 
+         agreement_year) |> 
+  filter(basin_name == "Senegal") |> 
+  filter(date_signed_iso == "1972-03-11") |> 
+  arrange(basin_name, date_signed_iso)
+```
+
+Note: Posit Assistant helped verify my intuition after manually looking across the original CSV that #2 and #4 are duplicate rows for the agreement associated with creating the OMVS (e.g., indicated by `rbo` codes of [1] for each, as well as similar codes across other columns). #4 was coded from the French text, whereas the others were from the English translations. However, #3 is much more challenging.
+
+("The Convention for the creation...") #3 seems to be an unfinished edit of #1 as some columns have exact duplicate entries (e.g., `rbo` [0] entries, and additional columns are exactly the same, including `conres_summary`, `conres_mechanism`, `precedence`, and `geo_scope`). However, across several ot
+
+```{r verify senegal 1970 agmt duplicate}
+options(width = 250)
+
+# df3 = the three collapsed rows for these Senegal River agreements
+senegal_df_duplicates <- iftd_clean  |> 
+  filter(date_signed_iso == "1972-03-11")   # adjust column name / add a filter on party or ID if needed
+
+
+# 1. Which columns differ across the three rows? (NA counts as its own value)
+senegal_diff_cols <- senegal_df_duplicates |>
+  summarise(across(everything(), ~ n_distinct(.x))) |>
+  pivot_longer(everything(), 
+               names_to = "column", 
+               values_to = "n_distinct") |>
+  filter(n_distinct > 1) |>
+  pull(column)
+
+length(senegal_diff_cols)   # how many of your columns actually conflict
+
+# 2. Long format: one line per column, one value per agreement
+senegal_df_duplicates |>
+  mutate(row = row_number(), across(everything(), as.character)) |>
+  select(row, all_of(senegal_diff_cols)) |>
+  pivot_longer(-row, names_to = "column", values_to = "value") |>
+  pivot_wider(names_from = row, values_from = value, names_prefix = "row_")
+
+print(as.data.frame(senegal_df_duplicates), 
+        right = FALSE)
+  
+```
+
+### Correct Senegal Duplicates
+
+After auditing and reconciling with the Codebook (2022), I concluded the following:
+
+- Keep #1 as-is and not merge with #3. Correct as necessary.
+
+- Keep #4 and extract entries from dropped rows. Correct as necessary.
+
+[Corrections to #1 (status agreement)]{.underline}
+
+- equity_sustainability: 0 → 1 (Article 2).
+
+- non_sig_riparians: 0 → 1 (Article 15), pending your definition.
+
+- adjudication and conres_mechanism: align with the OMVS row, since the dispute clauses are equivalent.
+
+- infrastructure = 0 conflicts with infrastructure_prior_notification = Y (Article 4). Check the definition of infrastructure to see which is right.
+
+```{r correct duplicates status 1}
+status_ids <- 1158:1160
+omvs_ids   <- 2778:2780
+
+iftd_clean <- iftd_clean |> 
+  mutate(
+    equity_sustainability_article = replace_when(
+      equity_sustainability_article, entry_id %in% status_ids ~ "Article 2"),
+    equity_sustainability = replace_when(
+      equity_sustainability, entry_id %in% status_ids ~ 1),
+    # Codebook: treaty mentions non-signatory riparians' possible interest
+    non_sig_riparians_article = replace_when(
+      non_sig_riparians_article, entry_id %in% status_ids ~ "Article 15"),
+    non_sig_riparians = replace_when(
+      non_sig_riparians, entry_id %in% status_ids ~ 1),
+    # Dispute clauses are equivalent to the OMVS row (#4)
+    conres_mechanism = replace_when(
+      conres_mechanism, entry_id %in% status_ids ~ "2, 3, 5"))
+# infrastructure stays 0: Codebook defines it as an agreement whose major
+# purpose is constructing infrastructure, which is separate from the prior
+# notification clause (Art. 4)
+
+iftd_clean |> 
+  filter(entry_id %in% status_ids) |> 
+  select(entry_id, country_name, equity_sustainability, 
+         equity_sustainability_article, non_sig_riparians, 
+         non_sig_riparians_article, conres_mechanism, infrastructure, 
+         infrastructure_prior_notification)
+```
+
+[Corrections to #4 (OMVS agreement)]{.underline}
+
+- allocation 0 → 16J, 16K, 16Z (or 16M if the French lists domestic uses), Article 20
+
+- allocation_binary / allocation_flexible 0 / None → 1 / Flexible
+
+- hydropower 1 → 0, and clear the article
+
+- irrigation 0 → 1, Article 14
+
+- equity_sustainability 0 → 1, Article 13 (the weaker of the two Y calls)
+
+- technical_cooperation_article “Article II.3” → Articles 1, 15
+
+- wetlands, iwl, iwrm, global_instruments, env_monitoring: Keep NAs as NA
+
+```{r correct duplicates omvs 4}
+iftd_clean <- iftd_clean |> 
+  mutate(
+    allocation = replace_when(allocation, entry_id %in% omvs_ids ~ "16J, 16K, 16Z"),
+    allocation_article = replace_when(
+      allocation_article, entry_id %in% omvs_ids ~ "Article 20"),
+    hydropower = replace_when(hydropower, entry_id %in% omvs_ids ~ 0),
+    hydropower_article = replace_when(
+      hydropower_article, entry_id %in% omvs_ids ~ NA_character_),
+    irrigation = replace_when(irrigation, entry_id %in% omvs_ids ~ 1),
+    irrigation_article = replace_when(
+      irrigation_article, entry_id %in% omvs_ids ~ "Article 14"),
+    equity_sustainability = replace_when(
+      equity_sustainability, entry_id %in% omvs_ids ~ 1),
+    equity_sustainability_article = replace_when(
+      equity_sustainability_article, entry_id %in% omvs_ids ~ "Article 13"),
+    technical_cooperation_article = replace_when(
+      technical_cooperation_article, entry_id %in% omvs_ids ~ "Articles 1, 15"))
+
+iftd_clean |> 
+  filter(entry_id %in% omvs_ids) |> 
+  select(entry_id, country_name, allocation, allocation_article, hydropower, 
+         hydropower_article, irrigation, irrigation_article, 
+         equity_sustainability, equity_sustainability_article, 
+         technical_cooperation_article)
+```
+
+Drop the remaining duplicate rows: #2 (IDs 1161-1163, English-less duplicate of the OMVS convention) and #3 (IDs 1342-1344, unfinished edit of #1).
+
+```{r drop senegal duplicate rows}
+nrow(iftd_clean)
+
+iftd_clean <- iftd_clean |> 
+  filter(!(basin_name == "Senegal" & entry_id %in% c(1161:1163, 1342:1344)))
+
+nrow(iftd_clean)
+
+iftd_clean |> 
+  filter(basin_name == "Senegal", date_signed_iso == "1972-03-11") |> 
+  count(entry_id, doc_name)
+```
+
+# Export Clean Data
+
+REMINDER: This document is scoped to cleaning only. The signatory-row-level cleaned data (df `iftd_clean`) is exported in this section to both a CSV and an RDS (which keeps dates intact).
+
+```{r export clean data}
+#RDS preserves EXACT column types (e.g. date_signed_iso STAYS class Date);
+#CSV is for portability/readability but will need date_signed_iso re-parsed on read-in
+write_csv(iftd_clean, here("tidy-iftd-output", "iftd_clean_20261028.csv"))
+write_rds(iftd_clean, here("tidy-iftd-output", "iftd_clean_20261028.rds"))
+```
+
+# End of document.
+
+### Footnotes

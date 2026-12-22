@@ -1,0 +1,15 @@
+.Rproj.user
+.Rhistory
+.RData
+.Ruserdata
+
+tidy-iftd-data/
+.Rproj.user
+.Rhistory
+.DS_Store
+
+
+tidy-iftd-output/
+.Rproj.user
+.Rhistory
+.DS_Store
