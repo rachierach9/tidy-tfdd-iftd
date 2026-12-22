@@ -2505,12 +2505,7 @@
         "Repository": "CRAN",
         "Date/Publication": "2026-07-05 08:40:02 UTC",
         "Built": "R 4.6.1; aarch64-apple-darwin23; 2026-07-05 10:40:38 UTC; unix",
-        "Archs": "rlang.so.dSYM",
-        "RemoteType": "standard",
-        "RemotePkgRef": "rlang",
-        "RemoteRef": "rlang",
-        "RemoteRepos": "https://cran.rstudio.com",
-        "RemoteSha.Version": "1.3.0"
+        "Archs": "rlang.so.dSYM"
       }
     },
     "rmarkdown": {
@@ -3507,7 +3502,7 @@
   },
   "files": {
     ".RData": {
-      "checksum": "c91ffeeb4ce1ecd1efa4646b262a2455"
+      "checksum": "6b13a84fda761ef3bb1916f08601c100"
     },
     "2026-iftd-tidy-git.html": {
       "checksum": "faf77c4816c197a2540e6f2179ebbe24"
