@@ -7,7 +7,7 @@ ISO 8601, and recodes agreement characteristics and features into analysis-ready
 columns.
 
 
-**Read the rendered notebook:** [link to GitHub Pages]
+**Read the rendered notebook:** https://github.com/rachierach9/tidy-tfdd-iftd/blob/main/2026-iftd-tidy-git.Rmd
 
 
 ## Data
@@ -18,11 +18,11 @@ in `tidy-iftd-data/`. Please cite OSU's work.
 
 ## Run it
 Open `tidy-iftd-git.Rproj`, then knit (set to html) `2026-iftd-tidy-git.Rmd`.
-Required packages: tidyverse, haven, janitor, here. ggplot2 included as habit.
+Required packages: tidyverse, haven, janitor, here.
 
 ## Cite
 Urban, R. (2026). *Tidy Documentation of the International Freshwater Treaties
-Database (IFTD)*. Version 1. GitHub. [link]
+Database (IFTD)*. Version 1. GitHub. https://github.com/rachierach9/tidy-tfdd-iftd
 
 ## Notes
 - Part of my dissertation research. Dissertation-specific tidying is not yet public. 
